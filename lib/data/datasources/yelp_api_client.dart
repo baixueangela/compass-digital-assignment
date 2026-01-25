@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class YelpApiClient {
-  static const String _apiKey = 'Need to set your Yelp API key here';
+  static const String _apiKey =
+      'hXmR0xHir6iQZn1oXsxOGN5y-6zMgQ5JQZ_LICY1pjzIkMxUaz6YnIOVM8g650sy5I16_iywGnDxYEeMrqf8ZZjBCrVXB48WNNSoEVoKvcyLIhmOUpgLSM-eJ89waXYx';
 
   Future<Map<String, dynamic>> searchBusinesses(
     Map<String, dynamic> variables,

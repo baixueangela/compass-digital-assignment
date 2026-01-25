@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'bloc/restaurant_bloc.dart';
 import 'bloc/theme_cubit.dart';
 import 'bloc/city_cubit.dart';
+import 'bloc/settings_cubit.dart';
 import 'router.dart';
 import 'data/datasources/yelp_api_client.dart';
 import 'data/datasources/location_service.dart';
@@ -47,6 +48,7 @@ class MyApp extends StatelessWidget {
           ),
         ),
         BlocProvider(create: (context) => ThemeCubit()),
+        BlocProvider(create: (context) => SettingsCubit()),
         BlocProvider(create: (context) => CityCubit(locationRepository)),
       ],
       child: BlocListener<CityCubit, String>(

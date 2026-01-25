@@ -26,6 +26,8 @@ A Flutter application that helps users discover local restaurants using the Yelp
 
 The app follows a clean architecture pattern with separation of concerns:
 
+![Architecture Diagram](screenshots/architecture_diagram.png)
+
 - **Presentation Layer**: Screens and UI components
 - **Business Logic Layer**: BLoC pattern for state management
 - **Data Layer ( & Domain Layer)**: Repositories and API clients. Entities and repository interfaces

@@ -15,14 +15,23 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  List<Restaurant>? _cachedRestaurants;
+  RestaurantLoaded? _lastLoadedState;
   String? _lastCity;
   String _sortOption = 'none'; // 'none', 'low_to_high', 'high_to_low'
+  String _categorySearch = '';
+  bool _showSearchBar = false;
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     context.read<RestaurantBloc>().add(FetchRestaurants());
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   List<Restaurant> _sortRestaurants(List<Restaurant> restaurants) {
@@ -33,6 +42,18 @@ class _HomeScreenState extends State<HomeScreen> {
       sorted.sort((a, b) => b.rating.compareTo(a.rating));
     }
     return sorted;
+  }
+
+  List<Restaurant> _filterByCategory(List<Restaurant> restaurants) {
+    if (_categorySearch.isEmpty) {
+      return restaurants;
+    }
+    return restaurants.where((restaurant) {
+      return restaurant.categories.any(
+        (category) =>
+            category.toLowerCase().contains(_categorySearch.toLowerCase()),
+      );
+    }).toList();
   }
 
   Widget _buildRestaurantItem(Restaurant restaurant) {
@@ -58,21 +79,31 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildRestaurantList(List<Restaurant> restaurants) {
-    final sortedRestaurants = _sortRestaurants(restaurants);
-    return ListView.builder(
-      itemCount: sortedRestaurants.length,
-      itemBuilder: (context, index) =>
-          _buildRestaurantItem(sortedRestaurants[index]),
-    );
-  }
-
   Widget _buildRestaurantListWithButton(RestaurantLoaded state) {
-    final sortedRestaurants = _sortRestaurants(state.restaurants);
+    final filteredRestaurants = _filterByCategory(state.restaurants);
+    final sortedRestaurants = _sortRestaurants(filteredRestaurants);
+
+    if (filteredRestaurants.isEmpty && _categorySearch.isNotEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Text(
+                'No restaurants found for category "$_categorySearch"',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return ListView.builder(
       itemCount: sortedRestaurants.length + 1,
       itemBuilder: (context, index) {
-        if (index == state.restaurants.length) {
+        if (index == sortedRestaurants.length) {
           if (state.restaurants.length >= 25) {
             return Center(
               child: Padding(
@@ -128,6 +159,19 @@ class _HomeScreenState extends State<HomeScreen> {
               centerTitle: false,
               title: Text(cityName.isEmpty ? 'City Name' : cityName),
               actions: [
+                IconButton(
+                  icon: Icon(_showSearchBar ? Icons.close : Icons.search),
+                  tooltip: 'Search by category',
+                  onPressed: () {
+                    setState(() {
+                      _showSearchBar = !_showSearchBar;
+                      if (!_showSearchBar) {
+                        _categorySearch = '';
+                        _searchController.clear();
+                      }
+                    });
+                  },
+                ),
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.sort),
                   tooltip: 'Sort by rating',
@@ -153,11 +197,47 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            body: RefreshIndicator(
-              onRefresh: () async {
-                context.read<RestaurantBloc>().add(FetchRestaurants());
-              },
-              child: _buildBody(state),
+            body: Column(
+              children: [
+                if (_showSearchBar)
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: 'Search by category (e.g., Italian, Sushi)',
+                        prefixIcon: const Icon(Icons.category),
+                        suffixIcon: _categorySearch.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear),
+                                onPressed: () {
+                                  setState(() {
+                                    _categorySearch = '';
+                                    _searchController.clear();
+                                  });
+                                },
+                              )
+                            : null,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      onChanged: (value) {
+                        setState(() {
+                          _categorySearch = value;
+                        });
+                      },
+                    ),
+                  ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () async {
+                      context.read<RestaurantBloc>().add(FetchRestaurants());
+                    },
+                    child: _buildBody(state),
+                  ),
+                ),
+              ],
             ),
           );
         },
@@ -167,17 +247,65 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildBody(RestaurantState state) {
     if (state is RestaurantInitial) {
-      return Center(child: Text('Loading...'));
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: const [
+          Center(
+            child: Padding(
+              padding: EdgeInsets.all(16.0),
+              child: Text('Loading...'),
+            ),
+          ),
+        ],
+      );
     } else if (state is RestaurantLoading) {
-      return Center(child: CircularProgressIndicator());
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: const [
+          Center(
+            child: Padding(
+              padding: EdgeInsets.all(16.0),
+              child: CircularProgressIndicator(),
+            ),
+          ),
+        ],
+      );
     } else if (state is RestaurantLoaded) {
-      _cachedRestaurants = state.restaurants;
+      _lastLoadedState = state;
       return _buildRestaurantListWithButton(state);
     } else if (state is RestaurantError) {
-      return Center(child: Text(state.message));
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              SizedBox(
+                height: constraints.maxHeight,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Text(state.message, textAlign: TextAlign.center),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
     }
-    return _cachedRestaurants != null
-        ? _buildRestaurantList(_cachedRestaurants!)
-        : Center(child: Text('Loading...'));
+
+    return _lastLoadedState != null
+        ? _buildRestaurantListWithButton(_lastLoadedState!)
+        : ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: const [
+              Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Text('Loading...'),
+                ),
+              ),
+            ],
+          );
   }
 }

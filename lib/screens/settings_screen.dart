@@ -5,16 +5,10 @@ import '../bloc/theme_cubit.dart';
 import '../bloc/city_cubit.dart';
 import '../bloc/restaurant_bloc.dart';
 import '../bloc/restaurant_event.dart';
+import '../bloc/settings_cubit.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
-
-  @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends State<SettingsScreen> {
-  bool _isLoadingLocation = false;
 
   @override
   Widget build(BuildContext context) {
@@ -41,72 +35,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(),
           BlocBuilder<CityCubit, String>(
             builder: (context, currentCity) {
-              return ListTile(
-                leading: const Icon(Icons.location_city),
-                title: const Text('City'),
-                subtitle: Text(
-                  currentCity.isEmpty ? 'Loading...' : currentCity,
-                ),
-                trailing: const Icon(Icons.edit),
-                onTap: () => _showCityDialog(context, currentCity),
-              );
-            },
-          ),
-          BlocBuilder<CityCubit, String>(
-            builder: (context, currentCity) {
-              return ListTile(
-                leading: const Icon(Icons.my_location),
-                title: const Text('Use Current Location'),
-                subtitle: _isLoadingLocation
-                    ? const Text('Getting location...')
-                    : const Text('Reset to device location'),
-                trailing: _isLoadingLocation
-                    ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : null,
-                enabled: !_isLoadingLocation,
-                onTap: () async {
-                  setState(() {
-                    _isLoadingLocation = true;
-                  });
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.location_city),
+                    title: const Text('City'),
+                    subtitle: Text(
+                      currentCity.isEmpty ? 'Loading...' : currentCity,
+                    ),
+                    trailing: const Icon(Icons.edit),
+                    onTap: () => _showCityDialog(context, currentCity),
+                  ),
+                  BlocBuilder<SettingsCubit, bool>(
+                    builder: (context, isLoading) {
+                      return ListTile(
+                        leading: const Icon(Icons.my_location),
+                        title: const Text('Use Current Location'),
+                        subtitle: isLoading
+                            ? const Text('Getting location...')
+                            : const Text('Reset to device location'),
+                        trailing: isLoading
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : null,
+                        enabled: !isLoading,
+                        // make the onTap async so that events happens in correct order
+                        // get the current city before marking settings page finish loading
+                        // then get rid of the settings loading UI and then fetching restaurants
+                        onTap: () async {
+                          // Capture router, messenger and blocs before the async gap
+                          // otherwise seeing warning about using context after await
+                          final goRouter = GoRouter.of(context);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final settingsCubit = context.read<SettingsCubit>();
+                          final cityCubit = context.read<CityCubit>();
+                          final restaurantBloc = context.read<RestaurantBloc>();
 
-                  try {
-                    await context.read<CityCubit>().resetToCurrentLocation();
-                    if (context.mounted) {
-                      final cityCubit = context.read<CityCubit>();
-                      final position = cityCubit.currentPosition;
+                          await settingsCubit.withLoading(() async {
+                            await cityCubit.resetToCurrentLocation();
 
-                      if (position != null) {
-                        // Use coordinates when current location is available
-                        context.read<RestaurantBloc>().setCurrentLocation(
-                          position.latitude,
-                          position.longitude,
-                        );
-                      } else {
-                        // Fallback to city name
-                        final city = cityCubit.state;
-                        context.read<RestaurantBloc>().setCity(city);
-                      }
+                            final position = cityCubit.currentPosition;
 
-                      context.read<RestaurantBloc>().add(FetchRestaurants());
-                      context.go('/home');
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Location updated to current position'),
-                        ),
+                            if (position != null) {
+                              restaurantBloc.setCurrentLocation(
+                                position.latitude,
+                                position.longitude,
+                              );
+                            } else {
+                              final city = cityCubit.state;
+                              restaurantBloc.setCity(city);
+                            }
+
+                            restaurantBloc.add(FetchRestaurants());
+                          });
+
+                          goRouter.go('/home');
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Location updated to current position',
+                              ),
+                            ),
+                          );
+                        },
                       );
-                    }
-                  } finally {
-                    if (mounted) {
-                      setState(() {
-                        _isLoadingLocation = false;
-                      });
-                    }
-                  }
-                },
+                    },
+                  ),
+                ],
               );
             },
           ),

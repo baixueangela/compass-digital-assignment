@@ -25,10 +25,10 @@ class TabbedScreen extends StatelessWidget {
           bottomNavigationBar: BottomNavigationBar(
             currentIndex: currentIndex,
             onTap: (index) {
-              navigationShell.goBranch(
-                index,
-                initialLocation: index != currentIndex,
-              );
+              // Switch to the selected tab without pushing a new route
+              // Utilise the stateful navigation shell to persist the tab
+              // state instead of going to back the initialLocation
+              navigationShell.goBranch(index, initialLocation: false);
             },
             items: const [
               BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
